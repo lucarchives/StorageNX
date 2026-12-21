@@ -1,0 +1,31 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Include the steps to reproduce it, and a photo or screenshot if you can.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: StorageNX version
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Switch firmware and custom firmware versions
+    validations:
+      required: true
+  - type: dropdown
+    id: card
+    attributes:
+      label: SD card format
+      options: [FAT32, exFAT, I don't know]
+    validations:
+      required: true

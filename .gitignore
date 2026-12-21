@@ -1,0 +1,9 @@
+.DS_Store
+/build/
+/dist/
+/screens/
+*.elf
+*.map
+*.nacp
+*.nro
+*.zip
