@@ -49,9 +49,6 @@ You need a Switch that already runs homebrew, for example with [Atmosphère](htt
 2. Open the `switch` folder on your SD card and copy the `StorageNX` folder into it. Do not replace the `switch` folder itself.
 3. Run **StorageNX** from the homebrew menu.
 
-> [!NOTE]
-> This is a first version. Deleting games, updates and DLC has not been tested on a real console yet: start with something small that you can install again. If something goes wrong, please [open an issue](../../issues/new/choose).
-
 ## Controls
 
 | Button | Action |
