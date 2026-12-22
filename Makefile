@@ -40,7 +40,7 @@ include $(DEVKITPRO)/libnx/switch_rules
 TARGET		:=	StorageNX
 APP_TITLE	:=	StorageNX
 APP_AUTHOR	:=	lucarchives
-APP_VERSION	:=	1.0.0
+APP_VERSION	:=	1.1.0
 BUILD		:=	build
 SOURCES		:=	source source/core
 DATA		:=	data

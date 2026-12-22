@@ -53,6 +53,7 @@ Pendant le travail d'un outil, une fenêtre montre l'étape, une barre avec le p
 
 ## À savoir
 
+- La première ouverture lit toute la carte. Les tailles sont ensuite gardées dans `switch/StorageNX/sizes.txt`. Après des changements faits depuis un ordinateur ou une autre application, ouvrir un dossier corrige sa taille, mais pas ce qui a changé plus profondément. Pour tout relire : X dans Fichiers, puis « Actualiser les tailles ».
 - Le système de la Switch ne montre pas les fichiers dont le nom contient des accents ou des caractères japonais. Tous les homebrews sont concernés. Leur taille n'est pas comptée et copier un dossier les oublie ; déplacer un dossier les garde. StorageNX ne les supprime jamais : il refuse d'effacer le dossier et l'explique. Utilisez un ordinateur pour les renommer ou les supprimer.
 - Il n'y a pas de corbeille : une suppression est définitive.
 - Coller n'écrase jamais rien : en cas de doublon, le nouveau s'appelle « nom (2) ».

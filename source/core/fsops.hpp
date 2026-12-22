@@ -58,6 +58,12 @@ public:
     void add(const std::string& path, Progress& p);            // élément apparu
     void forget(const std::string& path, u64 size);            // élément disparu
     void moved(const std::string& src, const std::string& dst, u64 size);
+    void correct(const std::string& dir, u64 size);            // vraie taille constatée : ses parents suivent
+    void clear();
+    // Gardé d'une ouverture à l'autre. used : espace occupé, pour voir si la carte a changé entre-temps.
+    std::atomic<bool> changed{false}; // à enregistrer
+    bool save(const std::string& file, u64 used);
+    bool load(const std::string& file, u64& used);
 private:
     void adjust(const std::string& path, int64_t delta);
     std::mutex m;

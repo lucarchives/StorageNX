@@ -32,6 +32,7 @@ public:
     std::string selected() const;
     std::vector<std::string> menuLabels() const;
     int menuIndex() const { return menuSel; }
+    size_t scanned() const { return bg.files; } // fichiers lus pour les tailles
     std::string stepText() const; // étape en cours d'un outil
     double stepPart() const; // avancement de cette étape, de 0 à 1
     size_t resultCount() const { return found.size(); }
@@ -41,7 +42,7 @@ private:
     enum Tab { FILES, GAMES, HOMEBREW, TOOLS };
     enum Modal { NONE, MENU, SORT, CONFIRM, VIEWER };
     enum Kind { DELETE, COPY, MOVE, RENAME, MKDIR, VIEW, CONTENTS, UNINSTALL, SEARCH, BIG, JUNK, DUPES };
-    enum Act { DO_OPEN, DO_COPY, DO_CUT, DO_PASTE, DO_RENAME, DO_MKDIR, DO_KEEP1, DO_DELETE, DO_ALL };
+    enum Act { DO_OPEN, DO_COPY, DO_CUT, DO_PASTE, DO_RENAME, DO_MKDIR, DO_KEEP1, DO_DELETE, DO_ALL, DO_REFRESH };
     enum ZoneKind { Z_BTN, Z_TAB, Z_ROW, Z_MARK, Z_MENU, Z_CRUMB };
     struct Target { uint64_t app; std::string name; bool whole; Installed item; }; // à désinstaller ; whole : le jeu entier
     struct Op { Kind kind; std::vector<std::string> paths; std::string arg; uint64_t app = 0; std::vector<Target> what{}; }; // arg : destination, nom ou recherche
@@ -127,6 +128,10 @@ private:
     std::string run(const Op& op);
     std::string view(const std::string& path);
     fsx::SizeIndex index;
+    void saveSizes();
+    std::atomic<bool> rescan{false}, freshSizes{false}, outdated{false}; // relire tout ; tailles arrivées ; carte modifiée ailleurs
+    std::vector<std::string> unsized; // dossiers apparus sans passer par l'application
+    bool refreshing = false; // relecture demandée par l'utilisateur
     fsx::Progress bg, prog;
     std::mutex m;
     std::condition_variable cv;

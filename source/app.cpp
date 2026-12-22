@@ -114,8 +114,14 @@ static std::string danger(const std::string& path) {
     return "";
 }
 
+static const char* SIZES = "/switch/StorageNX/sizes.txt";
+
 App::App() {
     space(freeB, totalB);
+    u64 used;
+    // Les sauvegardes des jeux font un peu bouger la carte : seul un vrai écart compte.
+    if (index.load(SIZES, used) && index.complete) outdated = (totalB - freeB > used ? totalB - freeB - used : used - (totalB - freeB)) > 64 << 20;
+    makeDir("/switch/StorageNX"); // déjà là, sauf si l'application est rangée ailleurs
     open("/");
     th = std::thread(&App::worker, this);
 }
@@ -123,12 +129,18 @@ App::~App() {
     { std::lock_guard l(m); stop = true; bg.cancel = true; prog.cancel = true; }
     cv.notify_all();
     th.join();
+    saveSizes(); // une première lecture interrompue reprendra où elle en était
     closeViewer();
     for (auto& g : games) gfx::release(g.tex);
     gfx::release(logoTex);
 }
 
 // ---------------------------------------------------------------- fond
+
+void App::saveSizes() {
+    u64 f, t;
+    if (index.changed.exchange(false) && space(f, t)) index.save(SIZES, t - f); // en cas d'échec : ne pas insister
+}
 
 void App::worker() {
     std::unique_lock l(m);
@@ -143,11 +155,15 @@ void App::worker() {
             if (o.kind <= MKDIR) homesDone = false;
             opEnded = true;
             opBusy = false;
-        } else if (!homesDone || !gamesDone || !index.complete) {
+        } else if (!homesDone || !gamesDone || !index.complete || rescan || !unsized.empty()) {
             bg.cancel = false;
             bgBusy = true;
             l.unlock();
             background();
+            l.lock();
+        } else if (index.changed) {
+            l.unlock();
+            saveSizes();
             l.lock();
         } else {
             bgBusy = false;
@@ -158,7 +174,9 @@ void App::worker() {
 
 void App::background() {
     bool needHomes, needGames;
-    { std::lock_guard l(m); needHomes = !homesDone; needGames = !gamesDone; }
+    std::string dir;
+    { std::lock_guard l(m); needHomes = !homesDone; needGames = !gamesDone; if (!unsized.empty()) dir = unsized.back(); }
+    if (rescan.exchange(false)) index.clear(), bg.files = 0;
     if (needHomes) {
         auto h = loadHomebrews();
         std::lock_guard l(m);
@@ -174,7 +192,12 @@ void App::background() {
         gamesDone = freshGames = true;
     } else {
         u64 s;
-        if (index.scan("/", bg, s)) index.complete = true;
+        if (!index.complete) { if (index.scan("/", bg, s)) index.complete = freshSizes = true; return; }
+        if (!index.get(dir, s)) index.add(dir, bg);
+        std::lock_guard l(m);
+        if (bg.cancel) return; // on reprendra
+        unsized.erase(std::remove(unsized.begin(), unsized.end(), dir), unsized.end());
+        if (index.get(dir, s)) freshSizes = true;
     }
 }
 
@@ -262,8 +285,10 @@ std::string App::run(const Op& o) {
         bool dir; u64 s;
         Progress p; // non annulable : remet les tailles à jour quoi qu'il arrive
         if (o.kind == DELETE) {
+            info(src, dir, s);
+            bool counted = !dir || index.get(src, s);
             err = removeTree(src, prog);
-            index.forget(src, sizes[i]);
+            index.forget(src, counted ? sizes[i] : 0);
             if (!err.empty()) index.add(src, p); // reste partiel
         } else if (o.kind == MOVE && sameName(parent(src), o.arg)) {
             skipped++;
@@ -355,6 +380,20 @@ void App::open(const std::string& want, const std::string& select) {
     hidden = rows.empty() && !es.empty();
     for (auto it = marked.begin(); it != marked.end();)
         it = std::none_of(rows.begin(), rows.end(), [&](auto& r) { return r.name == *it; }) ? marked.erase(it) : std::next(it);
+    bool idle;
+    { std::lock_guard l(m); idle = unsized.empty(); } // sinon le fil de fond est peut-être en train de compter
+    if (index.complete && readable && idle) { // la carte a pu changer depuis l'enregistrement des tailles
+        u64 sum = 0;
+        std::vector<std::string> unknown;
+        for (auto& e : es) {
+            u64 n = e.size;
+            if (e.dir && !index.get(join(dir, e.name), n)) unknown.push_back(join(dir, e.name));
+            sum += n;
+        }
+        if (unknown.empty()) index.correct(dir, sum);
+        std::lock_guard l(m);
+        if (!unknown.empty() || index.changed) unsized = unknown, bgBusy = true, cv.notify_all();
+    }
     int keep = sel[FILES];
     sel[FILES] = 0;
     updateSizes(true);
@@ -453,7 +492,10 @@ void App::tick() {
         if (ended && op.kind >= SEARCH && result.empty()) foundAll = std::move(newFound);
     }
     for (auto& g : games) if (g.icon.w) g.tex = gfx::upload(g.icon), g.icon = {};
-    bool complete = index.complete;
+    bool complete = index.complete, sized = freshSizes.exchange(false);
+    if (outdated.exchange(false)) toast = tr("La carte a changé. Pour recalculer : X, Actualiser les tailles.");
+    if (sized && complete && !ended && !opBusy) open(cwd, rows.empty() ? "" : rows[sel[FILES]].name); // vérifie aussi le dossier affiché
+    if (sized && complete && refreshing) refreshing = false, toast = tr("Tailles actualisées.");
     if (ended && op.kind == VIEW) {
         if (!result.empty()) { toast = result; return; }
         viewTitle = base(op.paths[0]);
@@ -538,7 +580,7 @@ void App::tick() {
             sel[TOOLS] = std::clamp(sel[TOOLS], 0, showFound ? std::max(0, (int)found.size() - 1) : 3);
         }
     } else updateSizes(sort);
-    if (complete && (blocks.empty() || (ended && op.kind <= MKDIR))) updateBlocks();
+    if (complete && (blocks.empty() || sized || (ended && op.kind <= MKDIR))) updateBlocks();
 }
 
 size_t App::markCount() const {
@@ -816,6 +858,7 @@ std::vector<App::Item> App::menu() const {
     return {{tr("Copier"), DO_COPY, any}, {tr("Déplacer"), DO_CUT, any},
             {clip.empty() ? tr("Coller ici") : trf("Coller ici ({})", {std::to_string(clip.size())}), DO_PASTE, !clip.empty()},
             {tr("Renommer"), DO_RENAME, any && marked.size() < 2}, {tr("Nouveau dossier"), DO_MKDIR}, {tr("Supprimer"), DO_DELETE, any},
+            {tr("Actualiser les tailles"), DO_REFRESH, index.complete},
             {selectable() && markCount() >= selectable() ? tr("Tout désélectionner") : filter[FILES] ? tr("Sélectionner tous les fichiers") : tr("Tout sélectionner"), DO_ALL, selectable() > 0}};
 }
 std::vector<std::string> App::menuLabels() const {
@@ -869,6 +912,12 @@ void App::menuInput(unsigned b) {
         return;
     }
     case DO_DELETE: return tab == GAMES ? askUninstall() : ask(DELETE, targets(), "");
+    case DO_REFRESH: {
+        std::lock_guard l(m);
+        refreshing = rescan = bgBusy = true;
+        cv.notify_all();
+        return;
+    }
     case DO_ALL: markAll(!markCount() || markCount() < selectable());
     }
 }

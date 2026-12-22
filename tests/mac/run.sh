@@ -7,7 +7,7 @@ python3 tests/lang.py
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 OUT=${1:-$W/img}; mkdir -p "$OUT" "$W/sd"
 for f in source/app source/core/fsops source/core/titles source/core/finder source/core/image source/core/lang tests/mac/gfx_mac tests/mac/${MAIN:-main}; do
-  clang++ -std=gnu++20 -g -O1 -Wall -fsanitize=${SAN:-address,undefined} -Isource/core -Itests -c $f.cpp -o "$W/$(basename $f).o" & P="$P $!"
+  clang++ -std=gnu++20 -g -O1 -Wall -fsanitize=${SAN:-address,undefined} -fno-sanitize-recover=all -Isource/core -Itests -c $f.cpp -o "$W/$(basename $f).o" & P="$P $!"
 done
 for p in $P; do wait $p; done
 clang++ -fsanitize=${SAN:-address,undefined} "$W"/*.o -framework ApplicationServices -o "$W/test"

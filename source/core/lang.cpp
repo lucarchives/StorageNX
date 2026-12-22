@@ -112,6 +112,8 @@ static const char* const TABLE[][3] = {
     {"Dossier vide", "Empty folder", "Carpeta vacía"},
     {"La liste des jeux n'est pas accessible.", "The list of games isn't available.", "No se puede acceder a la lista de juegos."}, {"La liste des jeux n'a pas pu être lue.", "The list of games couldn't be read.", "No se ha podido leer la lista de juegos."},
     {"Titre {}", "Title {}", "Título {}"},
+    {"Actualiser les tailles", "Refresh sizes", "Actualizar tamaños"}, {"Tailles actualisées.", "Sizes refreshed.", "Tamaños actualizados."},
+    {"La carte a changé. Pour recalculer : X, Actualiser les tailles.", "The card has changed. To recalculate: X, Refresh sizes.", "La tarjeta ha cambiado. Para recalcular: X, Actualizar tamaños."},
     // Contenu d'un jeu
     {"Mise à jour v{}", "Update v{}", "Actualización v{}"}, {"Mise à jour du DLC {}", "Update for DLC {}", "Actualización del DLC {}"}, {"MAJ", "UPD", "ACT"},
     {"Mises à jour et DLC", "Updates and DLC", "Actualizaciones y DLC"}, {"Mémoire de la console", "Console memory", "Memoria de la consola"},

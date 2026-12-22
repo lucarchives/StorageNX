@@ -1,6 +1,13 @@
 # Changelog
 
-## 1.0.0 (unreleased)
+## 1.1.0 (unreleased)
+
+- Folder sizes are kept between launches: the whole card is read only once
+- New action **Refresh sizes** (X in Files) to read the whole card again
+- Folders that you open are checked and corrected on their own
+- A message appears when the card has changed a lot since the last launch
+
+## 1.0.0 (2026-12-21)
 
 First version.
 

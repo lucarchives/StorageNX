@@ -20,6 +20,7 @@ StorageNX is a homebrew file manager that puts sizes first. Every folder, game a
 ## Features
 
 - **File browser** with the size of every folder, shown as a gauge
+- **Sizes kept between launches**: the whole card is read once, then again only when you choose **Refresh sizes**
 - **Copy, move, rename, delete, create folders**, with multiple selection
 - **Games**: space used by each installed game, split into base game, updates and DLC. Delete one or several games, or only the updates and DLC you choose
 - **Homebrew**: space used by each app in the `switch` folder
@@ -56,13 +57,17 @@ You need a Switch that already runs homebrew, for example with [Atmosphère](htt
 | L / R | Switch between Files, Games, Homebrew and Tools |
 | A | Open a folder, preview a file, list the updates and DLC of a game, confirm |
 | B | Parent folder, close, cancel |
-| X | Actions: copy, move, paste, rename, new folder, delete, select all. For games and homebrew: delete, select all |
+| X | Actions: copy, move, paste, rename, new folder, delete, refresh sizes, select all. For games and homebrew: delete, select all |
 | Y | Select several files, games, homebrew, updates or DLC |
 | − | Sort and filter |
 | ZL / ZR, left / right | Previous / next page |
 | + | Quit |
 
 On the touch screen, tap a row to select it and tap it again to open it. Tap its icon to tick it, and drag to scroll.
+
+## Folder sizes
+
+The first launch reads the whole card. StorageNX then keeps the sizes in `switch/StorageNX/sizes.txt` and follows its own changes. If you change files from a computer or another app, opening a folder corrects that folder, but not what changed deeper inside it. To read everything again, press X in Files and choose **Refresh sizes**.
 
 ## Known limit: accents in file names
 

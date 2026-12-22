@@ -363,6 +363,45 @@ int main(int, char** v) {
         press(a, {B}); menu(a, "Tout"); menu(a, "Supprimer"); press(a, {A});
         o.check(Ops::there("/switch/StorageNX") && !Ops::there("/switch/Beta"), "selection : tout, sauf StorageNX");
     }
+    {   // Tailles gardées d'une ouverture à l'autre.
+        const std::string F = "/switch/StorageNX/sizes.txt";
+        auto right = [&](const char* dir) { // la taille enregistrée est la vraie
+            fsx::SizeIndex kept, now; fsx::Progress p; uint64_t u, a = 0, b = 1;
+            return kept.load(F, u) && kept.complete && kept.get(dir, a) && now.scan(dir, p, b) && a == b;
+        };
+        { App a; settle(a); menu(a, "Actualiser"); o.check(a.scanned() > 0, "tailles : actualiser relit la carte"); savePng(shots + "actualiser.png"); }
+        o.check(right("/roms") && right("/Videos"), "tailles : enregistrees");
+        { App a; settle(a); o.check(a.scanned() == 0 && a.selected() == "Nintendo", "tailles : pas de relecture a l'ouverture"); }
+        sparse("/roms/ajout.bin", 2 * GB); sparse("/neuf/sous/x.bin", 3 * GB);
+        fsx::testUsed += 5 * GB;
+        {
+            App a; settle(a); settle(a); savePng(shots + "carte-changee.png");
+            go(a, "neuf"); go(a, "roms"); press(a, {A}); settle(a);
+            o.check(a.scanned() > 0 && a.scanned() < 5, "tailles : seul le nouveau dossier est lu");
+            press(a, {B});
+        }
+        o.check(right("/roms") && right("/neuf"), "tailles : corrigees en ouvrant un dossier");
+        sparse("/roms/psx/cache.bin", 1 * GB);
+        { App a; settle(a); menu(a, "Actualiser"); }
+        o.check(right("/roms/psx") && right("/roms"), "tailles : changement profond vu apres actualisation");
+        { App a; settle(a); go(a, "photos"); menu(a, "Copier"); go(a, "neuf"); press(a, {A}); menu(a, "Coller"); go(a, "sous"); menu(a, "Supprimer"); press(a, {A}); }
+        o.check(right("/neuf") && !Ops::there("/neuf/sous"), "tailles : suivent les copies et suppressions");
+        truncate((fsx::root + F).c_str(), 300);
+        { App a; settle(a); o.check(a.scanned() > 0, "tailles : fichier abime, tout est relu"); }
+        o.check(right("/neuf"), "tailles : fichier abime remplace");
+        { App a; } // quitter aussitôt
+        o.check(right("/neuf"), "tailles : quitter aussitot garde les tailles");
+        fsx::Progress p;
+        fsx::removeTree("/neuf", p); unlink((fsx::root + "/roms/ajout.bin").c_str()); unlink((fsx::root + "/roms/psx/cache.bin").c_str());
+        fsx::testUsed -= 5 * GB;
+    }
+    {   // Un dossier pas encore compté ne change pas la taille de ses parents.
+        fsx::SizeIndex x; fsx::Progress p; uint64_t s = 0, t = 0, u = 0;
+        sparse("/idx/a", 100); x.scan("/idx", p, s);
+        sparse("/idx/new/b", 500); x.forget("/idx/new/b", 500); x.get("/idx", t); x.forget("/idx/a", 900); x.get("/idx", u);
+        o.check(s == 100 && t == 100 && u == 0, "tailles : jamais negatives");
+        fsx::removeTree("/idx", p);
+    }
     {   // Interrompre l'analyse puis la reprendre donne les mêmes tailles.
         fsx::SizeIndex x, y; fsx::Progress p; uint64_t s1 = 0, s2 = 0, t;
         p.cancel = true; x.scan("/", p, t); p.cancel = false;

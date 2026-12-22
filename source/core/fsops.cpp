@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <dirent.h>
 #include <fcntl.h>
@@ -277,14 +278,17 @@ bool SizeIndex::scan(const std::string& dir, Progress& p, u64& size) {
     }
     std::lock_guard l(m);
     dirs[dir] = size;
+    changed = true;
     return true;
 }
 
 void SizeIndex::adjust(const std::string& path, int64_t delta) {
+    changed = true;
     for (std::string p = path; p != "/";) {
         p = parent(p);
         auto it = dirs.find(p);
-        if (it != dirs.end()) it->second += delta;
+        if (it == dirs.end()) return; // pas encore compté : ses parents ne l'incluent pas non plus
+        it->second = delta < 0 && it->second < (u64)-delta ? 0 : it->second + delta;
     }
 }
 
@@ -317,5 +321,68 @@ void SizeIndex::moved(const std::string& src, const std::string& dst, u64 size) 
     std::lock_guard l(m);
     for (auto& k : kept) dirs[k.first] = k.second;
     adjust(dst, size);
+}
+
+void SizeIndex::correct(const std::string& dir, u64 size) {
+    std::lock_guard l(m);
+    auto it = dirs.find(dir);
+    if (it == dirs.end() || it->second == size) return;
+    int64_t delta = size - it->second;
+    it->second = size;
+    adjust(dir, delta);
+}
+
+void SizeIndex::clear() {
+    std::lock_guard l(m);
+    dirs.clear();
+    complete = false;
+}
+
+// Une ligne d'en-tête, puis « taille chemin » par dossier. Le nombre de lignes révèle un fichier coupé.
+bool SizeIndex::save(const std::string& file, u64 used) {
+    changed = false;
+    std::string out;
+    {
+        std::lock_guard l(m);
+        out = "StorageNX 1 " + std::to_string((int)complete) + " " + std::to_string(used) + " " + std::to_string(dirs.size()) + "\n";
+        for (auto& [p, n] : dirs) out += std::to_string(n) + " " + p + "\n";
+    }
+    std::string tmp = real(file + ".tmp");
+    FILE* f = fopen(tmp.c_str(), "wb");
+    if (!f) return false;
+    bool ok = fwrite(out.data(), out.size(), 1, f) == 1;
+    ok &= !fclose(f);
+    if (ok) unlink(real(file).c_str()), ok = !rename(tmp.c_str(), real(file).c_str());
+    if (!ok) unlink(tmp.c_str());
+    return ok;
+}
+
+bool SizeIndex::load(const std::string& file, u64& used) {
+    bool d; u64 size;
+    if (!info(file, d, size) || d || !size || size > (64 << 20)) return false;
+    FILE* f = fopen(real(file).c_str(), "rb");
+    if (!f) return false;
+    std::string in(size, 0);
+    bool ok = fread(in.data(), size, 1, f) == 1;
+    fclose(f);
+    int whole = 0;
+    unsigned long long u = 0, n = 0;
+    if (!ok || in.back() != '\n' || sscanf(in.c_str(), "StorageNX 1 %d %llu %llu", &whole, &u, &n) != 3) return false;
+    std::map<std::string, u64> got;
+    for (size_t at = in.find('\n') + 1; at < in.size();) {
+        size_t end = in.find('\n', at);
+        char* path;
+        u64 v = strtoull(in.c_str() + at, &path, 10);
+        if (path[0] != ' ' || path[1] != '/') return false;
+        got.emplace_hint(got.end(), std::string((const char*)path + 1, in.c_str() + end), v);
+        at = end + 1;
+    }
+    if (got.size() != n || (whole && !got.count("/"))) return false;
+    std::lock_guard l(m);
+    dirs = std::move(got);
+    used = u;
+    complete = whole;
+    changed = false;
+    return true;
 }
 }
