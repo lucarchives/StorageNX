@@ -36,6 +36,7 @@ Tactile : toucher une ligne la choisit, la toucher encore l'ouvre. Toucher son i
 - **Plus gros fichiers** : les 100 plus lourds, tous dossiers confondus, sauf ceux de `Nintendo` et `emuMMC`.
 - **Nettoyer** : fichiers cachés de Mac et Windows, corbeille du Mac, rapports de crash, dossiers vides (non cochés d'office). Rien n'est supprimé sans confirmation. Les dossiers vides de `atmosphere`, `bootloader` et `switch` ne sont pas proposés, et `Nintendo` et `emuMMC` ne sont pas examinés.
 - **Trouver les doublons** : fichiers d'au moins 1 Mo, comparés octet par octet, hors `Nintendo` et `emuMMC`. « Garder un seul exemplaire » coche les autres.
+- **Fichiers corrompus** : lit chaque fichier en entier, hors `Nintendo` et `emuMMC`, et liste ceux qui sont illisibles, incomplets ou abîmés. Les ZIP et les PNG sont vérifiés à l'octet près ; les NRO, OVL, NSP, NSZ, XCI, XCZ, 7z, JPEG, WebP, MP4, MOV et M4A sont contrôlés sur leur structure ; pour le reste (ROM, sauvegardes), seules les erreurs de lecture se voient. Les petits fichiers passent d'abord, et B arrête en gardant ce qui est trouvé. Un fichier utilisé par le système peut être signalé à tort comme illisible. Pour un jeu installé, utilisez la vérification de la console (+ sur le jeu, puis la gestion du logiciel).
 
 ## Supprimer des jeux et des homebrews
 

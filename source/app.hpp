@@ -41,7 +41,8 @@ public:
 private:
     enum Tab { FILES, GAMES, HOMEBREW, TOOLS };
     enum Modal { NONE, MENU, SORT, CONFIRM, VIEWER };
-    enum Kind { DELETE, COPY, MOVE, RENAME, MKDIR, VIEW, CONTENTS, UNINSTALL, SEARCH, BIG, JUNK, DUPES };
+    enum Kind { DELETE, COPY, MOVE, RENAME, MKDIR, VIEW, CONTENTS, UNINSTALL, SEARCH, BIG, JUNK, DUPES, CORRUPT };
+    static const int TOOL_COUNT = CORRUPT - SEARCH + 1;
     enum Act { DO_OPEN, DO_COPY, DO_CUT, DO_PASTE, DO_RENAME, DO_MKDIR, DO_KEEP1, DO_DELETE, DO_ALL, DO_REFRESH };
     enum ZoneKind { Z_BTN, Z_TAB, Z_ROW, Z_MARK, Z_MENU, Z_CRUMB };
     struct Target { uint64_t app; std::string name; bool whole; Installed item; }; // à désinstaller ; whole : le jeu entier

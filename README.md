@@ -28,6 +28,7 @@ StorageNX is a homebrew file manager that puts sizes first. Every folder, game a
 - **Largest files**: the 100 biggest files on the card, whatever folder they are in
 - **Clean up**: hidden macOS and Windows files, crash reports and empty folders
 - **Find duplicates**: files of 1 MB or more, compared byte by byte
+- **Corrupted files**: reads every file and lists the unreadable, incomplete or damaged ones
 - **Sort and filter** by size, name or file type
 - **Preview** of images (JPEG, PNG) and text files
 - **Buttons and touch screen**
@@ -69,6 +70,17 @@ On the touch screen, tap a row to select it and tap it again to open it. Tap its
 
 The first launch reads the whole card. StorageNX then keeps the sizes in `switch/StorageNX/sizes.txt` and follows its own changes. If you change files from a computer or another app, opening a folder corrects that folder, but not what changed deeper inside it. To read everything again, press X in Files and choose **Refresh sizes**.
 
+## Corrupted files
+
+This tool reads every file in full, so it can take a long time on a full card. Small files are checked first, and pressing B stops the check but keeps what was found.
+
+- **All files**: finds those the card can no longer read.
+- **ZIP and PNG**: checksums are verified, so a single changed byte is found. Encrypted and ZIP64 archives are only read.
+- **NRO, OVL, NSP, NSZ, XCI, XCZ, 7z, JPEG, WebP, MP4, MOV, M4A**: finds incomplete files and damaged headers, but not every changed byte.
+- **Other formats**, such as ROMs and saves: only read errors are found.
+
+A file in use by the system may be listed as unreadable. Installed games are not checked: use the console's own check instead (on the game, press +, then **Manage Software** and **Check for Corrupt Data**). StorageNX cannot repair files. If many are listed, back up the card and test it on a computer.
+
 ## Known limit: accents in file names
 
 The Switch system does not list files whose names contain accents, Japanese or other non-ASCII characters. This [affects all homebrew](https://github.com/switchbrew/libnx/issues/90), and StorageNX cannot see these files either:
@@ -83,7 +95,7 @@ The Switch system does not list files whose names contain accents, Japanese or o
 - A cancelled or failed copy is removed.
 - Deleting always asks first. System folders such as `Nintendo`, `emuMMC` and `atmosphere` show a warning and need X instead of A.
 - The tools never delete anything by themselves: you review the list, then confirm.
-- Largest files, Clean up and Find duplicates skip the `Nintendo` and `emuMMC` folders.
+- Largest files, Clean up, Find duplicates and Corrupted files skip the `Nintendo` and `emuMMC` folders.
 - Deleting a game also deletes its updates and DLC. You need X to confirm, and save data is kept.
 - When you delete several games, StorageNX stops at the first error and tells you which game caused it.
 - Deleting a homebrew deletes its folder in `switch`. Files that it keeps elsewhere on the card stay there.

@@ -3,6 +3,7 @@
 #include "../ops.hpp"
 #include "lang.hpp"
 #include "gfx_mac.hpp"
+#include <fstream>
 #include <unistd.h>
 
 static const uint64_t GB = 1ull << 30, MB = 1ull << 20;
@@ -362,6 +363,78 @@ int main(int, char** v) {
         o.check(Ops::there("/switch/StorageNX"), "selection : StorageNX demande X");
         press(a, {B}); menu(a, "Tout"); menu(a, "Supprimer"); press(a, {A});
         o.check(Ops::there("/switch/StorageNX") && !Ops::there("/switch/Beta"), "selection : tout, sauf StorageNX");
+    }
+    {   // Fichiers corrompus : sur une petite carte à part, chaque format intact, coupé, puis modifié.
+        std::string card = fsx::root, small = fsx::root + "/mini";
+        mkdir(small.c_str(), 0777);
+        fsx::root = small;
+        using Bytes = std::string;
+        auto write = [&](const std::string& p, const Bytes& c) { FILE* f = fopen((fsx::root + p).c_str(), "wb"); if (c.size()) fwrite(c.data(), 1, c.size(), f); fclose(f); };
+        auto read = [&](const std::string& p) { Bytes c; FILE* f = fopen((fsx::root + p).c_str(), "rb"); if (!f) return c; char b[4096]; while (size_t n = fread(b, 1, sizeof b, f)) c.append(b, n); fclose(f); return c; };
+        auto num = [](uint64_t n, int bytes) { return Bytes((const char*)&n, bytes); };
+        auto big = [](uint32_t n) { Bytes b; for (int i = 24; i >= 0; i -= 8) b += (char)(n >> i); return b; };
+        Bytes text; for (int i = 0; i < 20000; i++) text += "ligne " + std::to_string(i * 7919) + "\n";
+        write("/t.txt", text);
+        o.check(!system(("cd '" + small + "' && zip -q a.zip t.txt && zip -q0 b.zip t.txt && bsdtar -a -cf c.7z t.txt").c_str()), "corrompus : preparer les archives");
+        std::vector<std::pair<std::string, Bytes>> good = {
+            {"a.zip", read("/a.zip")}, {"b.zip", read("/b.zip")}, {"c.7z", read("/c.7z")},
+            {"d.png", Bytes((const char*)PNG_TEST, sizeof PNG_TEST)}, {"e.jpg", Bytes((const char*)JPG_TEST, sizeof JPG_TEST)},
+            {"f.nsp", "PFS0" + num(1, 4) + num(8, 4) + num(0, 4) + num(0, 8) + num(500, 8) + num(0, 8) + Bytes("jeu.nca\0", 8) + Bytes(500, 'n')},
+            {"g.xci", Bytes(0x100, 's') + "HEAD" + Bytes(0x14, 'h') + num(7, 4) + Bytes(0x1000 - 0x11C, 'x')},
+            {"h.mp4", big(16) + "ftypisom" + Bytes(4, '\0') + big(108) + "mdat" + Bytes(100, 'v') + big(58) + "moov" + Bytes(50, 'i')},
+            {"i.nro", Bytes(16, 'n') + "NRO0" + num(0, 4) + num(600, 4) + num(0, 4) + Bytes(568, 'c')}};
+        if (v[3]) { std::ifstream in(v[3], std::ios::binary); good.push_back({"j.nro", Bytes(std::istreambuf_iterator<char>(in), {})}); }
+        fsx::Progress p; std::vector<Found> f;
+        auto scan = [&] { p.reset(); return findCorrupt(p, f); };
+        auto notes = [&](const std::string& what) { return std::count_if(f.begin(), f.end(), [&](auto& x) { return x.note == what; }); };
+        for (auto& [n, c] : good) write("/" + n, c);
+        write("/vide.txt", ""); write("/save.srm", Bytes(9000, '\0')); write("/._d.png", "Mac"); write("/photo.jpg", good[3].second); write("/inconnu.dat", "abc");
+        fsx::makeDir("/Nintendo"); write("/Nintendo/x.png", "casse");
+        bool ok = scan().empty() && f.empty();
+        for (auto& x : f) printf("  signale a tort : %s (%s)\n", x.path.c_str(), x.note.c_str());
+        o.check(ok, "corrompus : aucun fichier intact signale");
+        o.check(p.bytes == p.total && p.step == 2 && p.walk > 0.999, "corrompus : progression jusqu'a 100 %");
+        for (auto& [n, c] : good) write("/" + n, c.substr(0, c.size() * 3 / 5));
+        scan();
+        o.check(f.size() == good.size(), "corrompus : tous les fichiers coupes sont trouves");
+        if (f.size() != good.size()) for (auto& x : f) printf("  trouve : %s (%s)\n", x.path.c_str(), x.note.c_str());
+        for (auto& [n, c] : good) write("/" + n, c);
+        for (int i : {0, 1, 3}) { Bytes c = good[i].second; c[c.size() / 2] ^= 0x55; write("/" + good[i].first, c); } // un seul octet
+        { Bytes c = good[2].second; c[c.size() - 5] ^= 0x55; write("/c.7z", c); }
+        scan();
+        o.check(f.size() == 4 && notes("Contenu abîmé") == 4, "corrompus : un seul octet modifie");
+        for (auto& [n, c] : good) write("/" + n, Bytes(c.size(), '\0'));
+        scan(); bool blank = f.size() == good.size() && notes("Contenu effacé") == (long)good.size();
+        for (auto& [n, c] : good) write("/" + n, "");
+        scan();
+        o.check(blank && f.size() == good.size() && notes("Fichier vide") == (long)good.size(), "corrompus : fichiers effaces ou vides");
+        for (auto& [n, c] : good) write("/" + n, c);
+        chmod((small + "/t.txt").c_str(), 0); fsx::makeDir("/ferme"); chmod((small + "/ferme").c_str(), 0);
+        scan();
+        o.check(f.size() == 2 && notes("Fichier illisible") == 1 && notes("Dossier illisible") == 1, "corrompus : illisibles");
+        chmod((small + "/t.txt").c_str(), 0644); chmod((small + "/ferme").c_str(), 0755);
+        p.reset(); p.cancel = true;
+        o.check(!findCorrupt(p, f).empty() && f.empty(), "corrompus : annuler");
+        {
+            write("/d.png", good[3].second.substr(0, 60)); write("/a.zip", good[0].second.substr(0, 9000));
+            App a; settle(a);
+            press(a, {L, UP}); savePng(shots + "outils5.png");
+            press(a, {A}); savePng(shots + "corrompus.png");
+            o.check(a.resultCount() == 2 && a.selected() == "/a.zip", "interface : fichiers corrompus");
+            menu(a, "Supprimer"); press(a, {A});
+            o.check(!Ops::there("/a.zip") && Ops::there("/d.png") && a.resultCount() == 1, "interface : supprimer un fichier corrompu");
+            press(a, {B});
+            sparse("/lourd.iso", 40 * GB);
+            a.input(A);
+            for (int i = 0; i < 20000 && a.opRunning() && a.stepPart() < 0.02; i++) usleep(500);
+            a.draw(); savePng(shots + "corrompus-etape.png");
+            o.check(a.stepText() == "Étape 2 sur 2 : vérification des fichiers", "interface : etapes de la verification");
+            a.input(B); settle(a); savePng(shots + "corrompus-arret.png");
+            o.check(!a.opRunning() && a.resultCount() == 1 && a.selected() == "/d.png", "interface : arreter garde ce qui est trouve");
+        }
+        fsx::root = card;
+        p.reset();
+        o.check(fsx::removeTree("/mini", p).empty(), "corrompus : ranger");
     }
     {   // Tailles gardées d'une ouverture à l'autre.
         const std::string F = "/switch/StorageNX/sizes.txt";

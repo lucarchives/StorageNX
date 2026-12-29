@@ -250,7 +250,7 @@ std::string App::run(const Op& o) {
     if (o.kind == UNINSTALL) return uninstallAll(o);
     if (o.kind >= SEARCH) {
         std::vector<Found> r;
-        std::string e = o.kind == SEARCH ? searchName(o.arg, prog, r) : o.kind == BIG ? findBiggest(prog, r) : o.kind == JUNK ? findJunk(prog, r) : findDuplicates(prog, r);
+        std::string e = o.kind == SEARCH ? searchName(o.arg, prog, r) : o.kind == BIG ? findBiggest(prog, r) : o.kind == JUNK ? findJunk(prog, r) : o.kind == DUPES ? findDuplicates(prog, r) : findCorrupt(prog, r);
         std::lock_guard l(m);
         newFound = std::move(r);
         return e;
@@ -359,7 +359,7 @@ static std::string contentName(const Installed& c) {
 }
 
 int App::count() const {
-    return tab == FILES ? rows.size() : tab == GAMES ? (showContents ? contents.size() : games.size()) : tab == HOMEBREW ? homes.size() : showFound ? found.size() : 4;
+    return tab == FILES ? rows.size() : tab == GAMES ? (showContents ? contents.size() : games.size()) : tab == HOMEBREW ? homes.size() : showFound ? found.size() : TOOL_COUNT;
 }
 std::string App::selected() const {
     if (!count()) return "";
@@ -450,7 +450,7 @@ void App::refilter() {
         found.push_back(f);
         found.back().mark = on.count(f.path);
     }
-    if (byName[TOOLS] && (foundKind == SEARCH || foundKind == BIG))
+    if (byName[TOOLS] && (foundKind == SEARCH || foundKind == BIG || foundKind == CORRUPT))
         std::stable_sort(found.begin(), found.end(), [](auto& a, auto& b) { return strcasecmp(base(a.path).c_str(), base(b.path).c_str()) < 0; });
     sel[TOOLS] = std::clamp(sel[TOOLS], 0, std::max(0, (int)found.size() - 1));
 }
@@ -468,7 +468,7 @@ void App::updateBlocks() {
 }
 
 void App::tick() {
-    bool sort = false, ended = opEnded.exchange(false);
+    bool sort = false, ended = opEnded.exchange(false), partial = false; // partial : vérification arrêtée, avec des résultats
     std::string result, text;
     Pixels pix;
     std::vector<Installed> list;
@@ -489,7 +489,7 @@ void App::tick() {
         }
         if (ended) result = opResult, text = std::move(newText), pix = std::move(newPix), newText.clear(), newPix = {};
         if (ended && (op.kind == CONTENTS || op.kind == UNINSTALL)) list = std::move(newContents), goneGames = newGone;
-        if (ended && op.kind >= SEARCH && result.empty()) foundAll = std::move(newFound);
+        if (ended && op.kind >= SEARCH && (result.empty() || (partial = op.kind == CORRUPT && !newFound.empty()))) foundAll = std::move(newFound);
     }
     for (auto& g : games) if (g.icon.w) g.tex = gfx::upload(g.icon), g.icon = {};
     bool complete = index.complete, sized = freshSizes.exchange(false);
@@ -535,7 +535,10 @@ void App::tick() {
         }
         if (complete) updateBlocks();
     } else if (ended && op.kind >= SEARCH) {
-        if (!result.empty()) { toast = result; return; }
+        if (!result.empty()) {
+            toast = result;
+            if (!partial) return;
+        }
         foundKind = op.kind;
         query = op.arg;
         showFound = !foundAll.empty();
@@ -547,7 +550,7 @@ void App::tick() {
         curTab = -1;
         if (!showFound) {
             sel[TOOLS] = op.kind - SEARCH;
-            toast = op.kind == SEARCH ? trf("Aucun nom ne contient {}.", {quoted(query)}) : op.kind == BIG ? tr("Aucun fichier à lister.") : op.kind == JUNK ? tr("Rien à nettoyer.") : tr("Aucun doublon.");
+            toast = op.kind == SEARCH ? trf("Aucun nom ne contient {}.", {quoted(query)}) : op.kind == BIG ? tr("Aucun fichier à lister.") : op.kind == JUNK ? tr("Rien à nettoyer.") : op.kind == DUPES ? tr("Aucun doublon.") : tr("Aucun fichier corrompu.");
         }
     } else if (ended) {
         toast = result;
@@ -577,7 +580,7 @@ void App::tick() {
                 refilter();
                 if (foundAll.empty()) showFound = false, sel[TOOLS] = foundKind - SEARCH;
             }
-            sel[TOOLS] = std::clamp(sel[TOOLS], 0, showFound ? std::max(0, (int)found.size() - 1) : 3);
+            sel[TOOLS] = std::clamp(sel[TOOLS], 0, showFound ? std::max(0, (int)found.size() - 1) : TOOL_COUNT - 1);
         }
     } else updateSizes(sort);
     if (complete && (blocks.empty() || sized || (ended && op.kind <= MKDIR))) updateBlocks();
@@ -1179,8 +1182,8 @@ void App::drawList() {
         u64 waste = 0;
         std::map<int, int> seen;
         for (auto& f : found) if (foundKind != DUPES || seen[f.group]++) waste += f.size;
-        title = foundKind == SEARCH ? trf("{} pour {}", {trn(n, "{} résultat", "{} résultats"), quoted(query)}) : foundKind == BIG ? (n > 1 ? trf("Les {} plus gros fichiers, hors jeux installés et emuMMC", {std::to_string(n)}) : tr("Le plus gros fichier")) : foundKind == JUNK ? trn(n, "{} élément à nettoyer", "{} éléments à nettoyer") : tr("Fichiers identiques");
-        if (foundKind != SEARCH && waste) info = foundKind == BIG ? trf("{} en tout", {human(waste)}) : trf("{} à récupérer", {human(waste)});
+        title = foundKind == SEARCH ? trf("{} pour {}", {trn(n, "{} résultat", "{} résultats"), quoted(query)}) : foundKind == BIG ? (n > 1 ? trf("Les {} plus gros fichiers, hors jeux installés et emuMMC", {std::to_string(n)}) : tr("Le plus gros fichier")) : foundKind == JUNK ? trn(n, "{} élément à nettoyer", "{} éléments à nettoyer") : foundKind == DUPES ? tr("Fichiers identiques") : trn(n, "{} fichier corrompu", "{} fichiers corrompus");
+        if (foundKind != SEARCH && foundKind != CORRUPT && waste) info = foundKind == BIG ? trf("{} en tout", {human(waste)}) : trf("{} à récupérer", {human(waste)});
     }
     if (tab == GAMES && !gd) title = tr("Lecture des jeux…");
     else if (bgBusy && !index.complete && tab != GAMES) info = trn(bg.files, "Calcul des tailles : {} fichier", "Calcul des tailles : {} fichiers");
@@ -1268,24 +1271,26 @@ void App::drawTools() {
     const char* T[][2] = {{tr("Rechercher"), tr("Trouver un fichier ou un dossier par son nom, sur toute la carte.")},
                                  {tr("Plus gros fichiers"), tr("Les 100 fichiers les plus lourds, quel que soit leur dossier.")},
                                  {tr("Nettoyer"), tr("Fichiers cachés de Mac et Windows, dossiers vides, rapports de crash.")},
-                                 {tr("Trouver les doublons"), tr("Fichiers au contenu identique, à partir de 1 Mo. Peut durer plusieurs minutes.")}};
+                                 {tr("Trouver les doublons"), tr("Fichiers au contenu identique, à partir de 1 Mo. Peut durer plusieurs minutes.")},
+                                 {tr("Fichiers corrompus"), tr("Lit chaque fichier pour trouver ceux qui sont abîmés. Peut durer longtemps.")}};
     drawHead(tr("Retrouver un fichier ou gagner de la place"), "");
-    for (int i = 0; i < 4; i++) {
-        int y = LY + i * 118;
+    for (int i = 0; i < TOOL_COUNT; i++) {
+        int y = LY + i * 97;
         bool on = i == sel[TOOLS];
-        card(LX, y, LW, 104, 16, on ? CYAN : EDGE, on ? 3 : 1);
-        // Loupe, barres, balai (trois traits), deux feuilles.
-        int ix = LX + 30, iy = y + 30;
+        card(LX, y, LW, 86, 16, on ? CYAN : EDGE, on ? 3 : 1);
+        // Loupe, barres, balai (trois traits), deux feuilles, feuille marquée d'un « ! ».
+        int ix = LX + 30, iy = y + 21;
         if (i == 0) { gfx::round(ix, iy, 32, 32, 16, CYAN, 5); for (int k = 0; k < 14; k++) gfx::round(ix + 26 + k, iy + 26 + k, 6, 6, 3, CYAN); }
         if (i == 1) for (int k = 0; k < 3; k++) gfx::round(ix + k * 15, iy + k * 13, 11, 44 - k * 13, 3, k ? BLOCK : CYAN);
         if (i == 2) for (int k = 0; k < 3; k++) gfx::round(ix, iy + 4 + k * 14, 44 - k * 12, 7, 3, CYAN);
         if (i == 3) { gfx::round(ix, iy, 28, 34, 5, BLOCK); gfx::round(ix + 12, iy + 10, 28, 34, 5, CYAN); }
-        gfx::text(T[i][0], LX + 100, y + 22, 23, TEXT);
-        gfx::text(T[i][1], LX + 100, y + 56, 17, MUTED);
+        if (i == 4) { gfx::round(ix + 4, iy, 34, 44, 5, CYAN); gfx::round(ix + 18, iy + 9, 6, 16, 3, BG); gfx::round(ix + 18, iy + 30, 6, 6, 3, BG); }
+        gfx::text(T[i][0], LX + 100, y + 12, 23, TEXT);
+        gfx::text(T[i][1], LX + 100, y + 46, 17, MUTED);
         int bw = gfx::textW(tr("Lancer"), 17) + 32;
-        gfx::round(LX + LW - 24 - bw, y + 33, bw, 38, 10, on ? CYAN : RAISED);
-        gfx::text(tr("Lancer"), LX + LW - 8 - bw, y + 41, 17, on ? BG : TEXT);
-        zones.push_back({LX, y, LW, 104, Z_ROW, i});
+        gfx::round(LX + LW - 24 - bw, y + 24, bw, 38, 10, on ? CYAN : RAISED);
+        gfx::text(tr("Lancer"), LX + LW - 8 - bw, y + 32, 17, on ? BG : TEXT);
+        zones.push_back({LX, y, LW, 86, Z_ROW, i});
     }
 }
 
@@ -1410,7 +1415,7 @@ std::string App::stepText() const {
     if (op.kind < SEARCH) return "";
     if (!prog.steps) return tr("Lecture de la carte");
     int n = prog.step; // une seule lecture : l'autre fil peut passer à la suite
-    return trf("Étape {} sur {} : {}", {std::to_string(n), std::to_string(prog.steps), n == 2 ? tr("comparaison des fichiers") : tr("lecture de la carte")});
+    return trf("Étape {} sur {} : {}", {std::to_string(n), std::to_string(prog.steps), n == 2 ? (op.kind == CORRUPT ? tr("vérification des fichiers") : tr("comparaison des fichiers")) : tr("lecture de la carte")});
 }
 
 double App::stepPart() const {
@@ -1423,7 +1428,7 @@ void App::drawProgress() {
     zones.clear();
     gfx::rect(0, 0, 1280, 720, SHADE);
     const int x = 230, y = 232, w = 820, h = 244, bx = x + 32, by = y + 138, bw = w - 64;
-    const char* T[] = {tr("Suppression…"), tr("Copie…"), tr("Déplacement…"), tr("Changement de nom…"), tr("Création du dossier…"), tr("Ouverture…"), tr("Lecture du jeu…"), tr("Suppression…"), tr("Recherche…"), tr("Plus gros fichiers"), tr("Nettoyer"), tr("Trouver les doublons")};
+    const char* T[] = {tr("Suppression…"), tr("Copie…"), tr("Déplacement…"), tr("Changement de nom…"), tr("Création du dossier…"), tr("Ouverture…"), tr("Lecture du jeu…"), tr("Suppression…"), tr("Recherche…"), tr("Plus gros fichiers"), tr("Nettoyer"), tr("Trouver les doublons"), tr("Fichiers corrompus")};
     card(x, y, w, h, 20, EDGE, 2);
     gfx::text(T[op.kind], bx, y + 22, 28, TEXT);
     std::string step = stepText();

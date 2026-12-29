@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.1.0 (unreleased)
+## 1.2.0 (unreleased)
+
+- New tool **Corrupted files**: reads every file to find those that are unreadable, incomplete or damaged
+
+## 1.1.0 (2026-12-22)
 
 - Folder sizes are kept between launches: the whole card is read only once
 - New action **Refresh sizes** (X in Files) to read the whole card again
