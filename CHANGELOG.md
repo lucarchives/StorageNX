@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.2.0 (unreleased)
+## 1.2.0 (2026-12-29)
 
 - New tool **Corrupted files**: reads every file to find those that are unreadable, incomplete or damaged
 
